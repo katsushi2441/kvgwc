@@ -104,6 +104,26 @@ li{margin-bottom:9px}
       作るのは同じ形の定義ファイル1枚で、入力欄・一覧・検索・CSV・検証・権限は土台が引き受けます。</p>
   </div>
 
+<?php if (($_SERVER['HTTP_HOST'] ?? '') === 'proto.exbridge.jp'): ?>
+  <div class="card">
+    <h2>メッセージ・掲示板・施設予約・ワークフローまで入った版があります</h2>
+    <p class="lead" style="margin-top:4px">この Core を土台に、<b>メッセージ・掲示板・施設予約・ToDo・ワークフロー</b>
+      （稟議書・休暇届・経費精算などの申請と承認）を作り込んだのが
+      <b>Kurage Vibe Groupware</b> です。サイボウズ Office や desknet's NEO で毎日使う機能を、
+      自分で作らずにすぐ使いたい会社は、こちらをお選びください。</p>
+    <div class="tw"><table>
+      <tr><th>製品</th><th>中身</th><th>価格</th></tr>
+      <tr><td><b>Kurage Vibe Groupware</b></td><td>メッセージ・掲示板・施設予約・ToDo・ワークフロー・共有スケジュール。
+        この Core も同梱しているので、業務アプリは同じように定義ファイル1枚で足せます</td><td>税込220,000円</td></tr>
+      <tr><td>Kurage Vibe Groupware Core（このデモ）</td><td>認証・社員管理・共有スケジュールの土台だけ。
+        業務アプリを自分で（AIに書かせて）足していく会社向け</td><td>税込55,000円</td></tr>
+    </table></div>
+    <p style="margin-top:22px;display:flex;gap:12px;flex-wrap:wrap">
+      <a class="btn" href="https://proto.exbridge.jp/kvgw/#ref=kvgwc-demo-vgw" target="_blank" rel="noopener">Kurage Vibe Groupware のデモ →</a>
+      <a class="btn" href="https://kappstore.exbridge.jp/app.php?id=fe433e5061769cba#ref=kvgwc-demo-vgw" target="_blank" rel="noopener">商品ページ →</a></p>
+  </div>
+<?php endif; ?>
+
   <div class="card">
     <h2>見どころ</h2>
     <ul>
