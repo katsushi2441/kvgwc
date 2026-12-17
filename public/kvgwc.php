@@ -301,7 +301,9 @@ if ($app && ($do === 'new' || $do === 'edit')) {
     if ($do === 'edit') {
         $r = kv_record_find($app, $id);
         if (!$r) { kv_fail(404, '記録が見つかりません'); }
-        if (!kv_can($user, $app, 'update', $r)) { kv_fail(403, 'この記録を編集する権限がありません'); }
+        if (!kv_can($user, $app, 'update', $r) && !($app['approval'] && kv_can($user, $app, 'approve', $r))) {
+            kv_fail(403, 'この記録を編集する権限がありません');
+        }
         $values = $r;
     } else if (!kv_can($user, $app, 'create')) {
         kv_fail(403, '作成する権限がありません');
@@ -695,9 +697,11 @@ function kv_page_list($app, $user, $q) {
                 }
             }
             echo '<td style="white-space:nowrap;text-align:right">';
-            if (kv_can($user, $app, 'update', $r)) {
+            if (kv_can($user, $app, 'update', $r) || ($app['approval'] && kv_can($user, $app, 'approve', $r))) {
+                $done = $app['approval'] && isset($r['_status']) && $r['_status'] === 'approved';
                 echo '<a href="' . kv_h($self) . '?app=' . kv_h($app['key']) . '&amp;do=edit&amp;id='
-                   . kv_h($r['_id']) . '" style="font-weight:700;text-decoration:none">編集 →</a>';
+                   . kv_h($r['_id']) . '" style="font-weight:700;text-decoration:none">'
+                   . ($done ? '開く →' : '編集 →') . '</a>';
             }
             echo '</td></tr>';
         }
@@ -724,9 +728,11 @@ function kv_page_form($app, $user, $rid, $values, $errors) {
        . '<input type="hidden" name="action" value="save">'
        . '<input type="hidden" name="id" value="' . kv_h($rid) . '">';
     echo kv_form_fields($app, $values, $errors);
-    echo '<div class="kv-bar" style="margin-bottom:0"><button class="kv-btn" type="submit">保存</button>'
+    $approvedLock = $rec && $app['approval'] && isset($rec['_status']) && $rec['_status'] === 'approved';
+    echo '<div class="kv-bar" style="margin-bottom:0">'
+       . ($approvedLock ? '' : '<button class="kv-btn" type="submit">保存</button>')
        . '<a class="kv-btn sub" href="' . kv_h($self) . '?app=' . kv_h($app['key'])
-       . '">やめる</a></div></form>';
+       . '">' . ($approvedLock ? '一覧へ戻る' : 'やめる') . '</a></div></form>';
 
     if ($rec) {
         echo '</div>';
@@ -747,9 +753,17 @@ function kv_page_form($app, $user, $rid, $values, $errors) {
                 kv_status_button($app, $rid, 'approved', '承認する', '');
                 kv_status_button($app, $rid, 'rejected', '差し戻す', 'sub');
             }
+            if ($st === 'approved' && kv_can($user, $app, 'approve', $rec)) {
+                kv_status_button($app, $rid, 'rejected', '承認を取り消す（差し戻す）', 'sub');
+            }
             echo '</div>';
         }
-        if (kv_can($user, $app, 'delete', $rec)) {
+        $locked = $app['approval'] && isset($rec['_status']) && $rec['_status'] === 'approved';
+        if ($locked) {
+            echo '<p class="kv-hint" style="margin-top:14px">承認済みの記録は、直すことも消すこともできません。'
+               . '直すときは、承認できる人が「承認を取り消す」で差し戻します。</p>';
+        }
+        if (!$locked && kv_can($user, $app, 'delete', $rec)) {
             echo '<form method="post" action="' . kv_h($self) . '?app=' . kv_h($app['key']) . '" '
                . 'style="margin-top:16px" '
                . 'onsubmit="return confirm(\'この記録を削除します。よろしいですか\')">'

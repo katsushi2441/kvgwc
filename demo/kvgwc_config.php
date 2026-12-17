@@ -28,3 +28,6 @@ function kvgwc_depts() {
         'kanri'  => '管理部',
     );
 }
+
+// デモは社員番号とパスワードを公開しているので、打ち間違いで止まりにくくする（接続元ごとの上限はそのまま）
+define('KVGWC_LOGIN_MAX_PER_ID', 30);

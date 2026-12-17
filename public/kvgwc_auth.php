@@ -109,12 +109,71 @@ function kv_redirect_uri() { return kv_base_url() . '/kvgwc.php?do=callback'; }
  * 設定に書いたIDとパスワードで最初の管理者になれるようにしてある。
  * 設置が済んだら KVGWC_PASSWORD_HASH を空にしてよい。
  */
+/* ---- ログインの失敗が続いたら、しばらく止める ----
+ * 同じログインIDで 5回、同じ接続元で 20回、15分のうちに間違えたら、15分止める。
+ * 実在しないIDでも同じに数える（止まり方の違いで実在のIDを探られないように）。
+ */
+if (!defined('KVGWC_LOGIN_MAX_PER_ID')) { define('KVGWC_LOGIN_MAX_PER_ID', 5); }
+if (!defined('KVGWC_LOGIN_MAX_PER_IP')) { define('KVGWC_LOGIN_MAX_PER_IP', 20); }
+if (!defined('KVGWC_LOGIN_WINDOW')) { define('KVGWC_LOGIN_WINDOW', 900); }
+
+function kv_login_keys($loginId) {
+    $ip = isset($_SERVER['REMOTE_ADDR']) ? (string)$_SERVER['REMOTE_ADDR'] : '';
+    return array('id' => 'id:' . hash('sha256', strtolower($loginId)), 'ip' => 'ip:' . hash('sha256', $ip));
+}
+
+/** 止まっていれば true。古い記録はここで捨てる。 */
+function kv_login_blocked($loginId) {
+    $k = kv_login_keys($loginId);
+    $now = time();
+    $rows = kv_load('login_fail', 'fails');
+    foreach (array('id' => KVGWC_LOGIN_MAX_PER_ID, 'ip' => KVGWC_LOGIN_MAX_PER_IP) as $t => $max) {
+        if (!isset($rows[$k[$t]])) { continue; }
+        $r = $rows[$k[$t]];
+        if ($r['first'] + KVGWC_LOGIN_WINDOW > $now && $r['n'] >= $max) { return true; }
+    }
+    return false;
+}
+
+function kv_login_fail_note($loginId) {
+    $k = kv_login_keys($loginId);
+    $now = time();
+    kv_update('login_fail', 'fails', function (&$rows) use ($k, $now) {
+        foreach ($rows as $key => $r) {   // 窓を過ぎた記録を捨てる（台帳を太らせない）
+            if ($r['first'] + KVGWC_LOGIN_WINDOW <= $now) { unset($rows[$key]); }
+        }
+        foreach ($k as $key) {
+            if (!isset($rows[$key])) { $rows[$key] = array('n' => 0, 'first' => $now); }
+            $rows[$key]['n']++;
+        }
+        return true;
+    });
+}
+
+function kv_login_fail_clear($loginId) {
+    $k = kv_login_keys($loginId);
+    kv_update('login_fail', 'fails', function (&$rows) use ($k) {
+        unset($rows[$k['id']]);
+        return true;
+    });
+}
+
 function kv_password_login($loginId, $password) {
     $loginId = trim((string)$loginId);
     $password = (string)$password;
     if ($loginId === '' || $password === '') {
         return array(false, 'ログインIDとパスワードを入力してください');
     }
+    if (kv_login_blocked($loginId)) {
+        return array(false, 'ログインの失敗が続いたため、しばらくログインできません。15分ほどしてからお試しください');
+    }
+    list($ok, $res) = kv_password_login_check($loginId, $password);
+    if ($ok) { kv_login_fail_clear($loginId); }
+    else if ($res === 'ログインIDまたはパスワードが違います') { kv_login_fail_note($loginId); }
+    return array($ok, $res);
+}
+
+function kv_password_login_check($loginId, $password) {
 
     $bootId = (defined('KVGWC_ADMIN_LOGIN') && KVGWC_ADMIN_LOGIN !== '') ? KVGWC_ADMIN_LOGIN : 'admin';
     $bootHash = defined('KVGWC_PASSWORD_HASH') ? KVGWC_PASSWORD_HASH : '';

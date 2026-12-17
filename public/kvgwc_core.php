@@ -259,12 +259,25 @@ function kv_employee_update($id, $values) {
     });
 }
 
-/** その社員のアカウントが作った記録の件数。削除してよいかの判断に使う。 */
-function kv_employee_record_count($empId) {
+/**
+ * その社員が使った（いまの・消した）アカウントの id。
+ * アカウントを消しても、記録の _owner は残る。消した id は社員の past_user_ids に控えておく。
+ */
+function kv_employee_user_ids($empId) {
     $ids = array();
     foreach (kv_users() as $u) {
         if (isset($u['employee_id']) && $u['employee_id'] === $empId) { $ids[] = $u['id']; }
     }
+    $e = kv_employee_find($empId);
+    if ($e && !empty($e['past_user_ids']) && is_array($e['past_user_ids'])) {
+        foreach ($e['past_user_ids'] as $p) { if (!in_array($p, $ids, true)) { $ids[] = $p; } }
+    }
+    return $ids;
+}
+
+/** その社員のアカウントが作った記録の件数。削除してよいかの判断に使う。 */
+function kv_employee_record_count($empId) {
+    $ids = kv_employee_user_ids($empId);
     if (!$ids) { return 0; }
     $n = 0;
     foreach (kv_apps() as $app) {
@@ -272,6 +285,8 @@ function kv_employee_record_count($empId) {
             if (isset($r['_owner']) && in_array($r['_owner'], $ids, true)) { $n++; }
         }
     }
+    // 拡張点: グループウェアの機能（メッセージ・予約・申請など）の記録も数える
+    if (function_exists('kvgw_employee_record_count')) { $n += (int)kvgw_employee_record_count($ids); }
     return $n;
 }
 
@@ -586,7 +601,8 @@ function kv_user_edit($id, $role, $active) {
 
 /** アカウントを消す(社員は残る)。最後の管理者は消せない。 */
 function kv_account_delete($id) {
-    return kv_update('users', 'users', function (&$users) use ($id) {
+    $empId = '';
+    list($ok, $res) = kv_update('users', 'users', function (&$users) use ($id, &$empId) {
         $admins = 0;
         foreach ($users as $u) { if ($u['role'] === 'admin' && !empty($u['active'])) { $admins++; } }
         foreach ($users as $i => $u) {
@@ -594,11 +610,26 @@ function kv_account_delete($id) {
             if ($u['role'] === 'admin' && !empty($u['active']) && $admins <= 1) {
                 return '最後の管理者のアカウントは削除できません';
             }
+            $empId = isset($u['employee_id']) ? (string)$u['employee_id'] : '';
             array_splice($users, $i, 1);
             return true;
         }
         return 'アカウントが見つかりません';
     });
+    if ($ok && $empId !== '') {
+        // 消した id を社員に控える。記録の作成者を、社員の削除の判断で数えられるように
+        kv_update('employees', 'employees', function (&$emps) use ($empId, $id) {
+            foreach ($emps as $i => $e) {
+                if ($e['id'] !== $empId) { continue; }
+                $p = isset($e['past_user_ids']) && is_array($e['past_user_ids']) ? $e['past_user_ids'] : array();
+                if (!in_array($id, $p, true)) { $p[] = $id; }
+                $emps[$i]['past_user_ids'] = $p;
+                return true;
+            }
+            return true;
+        });
+    }
+    return array($ok, $res);
 }
 
 /* ============================================================
@@ -746,9 +777,9 @@ function kv_record_update($user, $app, $id, $values) {
             if ($r['_id'] !== $id) { continue; }
             // 権限はロックの中で確認する。外で確認すると、その間に持ち主が変わりうる。
             if (!kv_can($user, $app, 'update', $r)) { return 'この記録を編集する権限がありません'; }
-            if ($app['approval'] && isset($r['_status']) && $r['_status'] === 'approved'
-                && kv_scope($user, $app, 'approve') === false) {
-                return '承認済みの記録は編集できません';
+            if ($app['approval'] && isset($r['_status']) && $r['_status'] === 'approved') {
+                // 承認した中身を、あとから書き換えられないようにする（責任者・管理者も同じ）
+                return '承認済みの記録は編集できません。直すときは、承認できる人が「承認を取り消す」で差し戻してください';
             }
             foreach ($values as $k => $v) { $rs[$i][$k] = $v; }
             $rs[$i]['_updated'] = kv_now();
@@ -763,6 +794,9 @@ function kv_record_delete($user, $app, $id) {
         foreach ($rs as $i => $r) {
             if ($r['_id'] !== $id) { continue; }
             if (!kv_can($user, $app, 'delete', $r)) { return 'この記録を削除する権限がありません'; }
+            if ($app['approval'] && isset($r['_status']) && $r['_status'] === 'approved') {
+                return '承認済みの記録は削除できません。消すときは、承認できる人が「承認を取り消す」で差し戻してください';
+            }
             array_splice($rs, $i, 1);
             return true;
         }

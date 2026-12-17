@@ -118,6 +118,18 @@ ok($ok9 === true, '責任者は承認できる');
 ok(kv_record_find($nip, $r1['_id'])['_status'] === 'approved', '状態が承認済みになる');
 list($ok10, $m10) = kv_record_update($staffA, $nip, $r1['_id'], array('work' => '承認後に改ざん'));
 ok($ok10 === false, '承認済みの記録は本人でも編集できない', $m10);
+list($ok10b, $m10b) = kv_record_update($chief, $nip, $r1['_id'], array('work' => '責任者が承認後に改ざん'));
+ok($ok10b === false, '承認済みの記録は責任者でも編集できない', $m10b);
+list($ok10c, $m10c) = kv_record_update($admin, $nip, $r1['_id'], array('work' => '管理者が承認後に改ざん'));
+ok($ok10c === false, '承認済みの記録は管理者でも編集できない', $m10c);
+list($ok10d, $m10d) = kv_record_delete($admin, $nip, $r1['_id']);
+ok($ok10d === false && kv_record_find($nip, $r1['_id']) !== null, '承認済みの記録は管理者でも削除できない', $m10d);
+list($ok10e, ) = kv_record_status($chief, $nip, $r1['_id'], 'rejected');
+ok($ok10e === true, '承認できる人は承認を取り消して差し戻せる');
+list($ok10f, ) = kv_record_update($staffA, $nip, $r1['_id'], array('work' => '差戻し後に本人が修正'));
+ok($ok10f === true, '差し戻したあとは本人が直せる');
+kv_record_status($staffA, $nip, $r1['_id'], 'submitted');
+kv_record_status($chief, $nip, $r1['_id'], 'approved');
 list($ok11, ) = kv_record_create($chief, $nip, array('date' => '2026-08-17', 'work' => '責任者の記録'));
 ok($ok11 === true, '責任者も作れる');
 $own = kv_records($chief, $nip);
@@ -460,6 +472,38 @@ ok(kv_employee_record_count($emp5['id']) === 1, '社員の記録数を数えら�
 list($ed3, $md3) = kv_employee_delete($emp5['id']);
 ok($ed3 === false && strpos($md3, '退職') !== false,
    '記録が残っている社員は削除できず、退職を案内する', $md3);
+kv_account_delete($acct5['id']);
+ok(kv_user_by_employee($emp5['id']) === null, '記録持ちのアカウントを消した');
+ok(kv_employee_record_count($emp5['id']) === 1, 'アカウントを消しても、その人の記録を数えられる');
+list($ed4, $md4) = kv_employee_delete($emp5['id']);
+ok($ed4 === false && kv_employee_find($emp5['id']) !== null,
+   'アカウントを消したあとでも、記録が残っている社員は削除できない', $md4);
+
+echo "\n[18b] ログインの失敗が続いたら止める\n";
+list($ec7, $emp7) = kv_employee_create(array('name' => '鍵の人', 'dept' => 'sales',
+    'no' => 'L-001', 'email' => 'lock@example.co.jp', 'status' => 'active', 'kana' => '',
+    'title' => '', 'tel' => '', 'mobile' => '', 'joined' => '', 'left' => '', 'note' => ''));
+list(, $acct7) = kv_account_create($emp7['id'], 'L-001', 'lock@example.co.jp', 'staff');
+kv_account_set_password($acct7['id'], 'Right-pass-123', false);
+$_SERVER['REMOTE_ADDR'] = '203.0.113.7';
+list($lg0, ) = kv_password_login('L-001', 'Right-pass-123');
+ok($lg0 === true, '正しいパスワードで入れる');
+for ($i = 0; $i < KVGWC_LOGIN_MAX_PER_ID; $i++) { kv_password_login('L-001', 'wrong-' . $i); }
+list($lg1, $mg1) = kv_password_login('L-001', 'Right-pass-123');
+ok($lg1 === false && strpos($mg1, 'しばらく') !== false, '同じIDで続けて間違えると、正しいパスワードでも止まる', $mg1);
+for ($i = 0; $i < KVGWC_LOGIN_MAX_PER_ID; $i++) { kv_password_login('NO-SUCH-ID', 'wrong-' . $i); }
+list($lg2, $mg2) = kv_password_login('NO-SUCH-ID', 'x');
+ok($lg2 === false && $mg2 === $mg1, '実在しないIDでも同じに止まる（実在を探られない）', $mg2);
+kv_update('login_fail', 'fails', function (&$rows) { foreach ($rows as $k => $r) { $rows[$k]['first'] -= KVGWC_LOGIN_WINDOW; } return true; });
+list($lg3, ) = kv_password_login('L-001', 'Right-pass-123');
+ok($lg3 === true, '15分たてば正しいパスワードでまた入れる');
+$_SERVER['REMOTE_ADDR'] = '198.51.100.9';
+for ($i = 0; $i < KVGWC_LOGIN_MAX_PER_IP; $i++) { kv_password_login('IP-' . $i, 'x'); }
+list($lg4, $mg4) = kv_password_login('L-001', 'Right-pass-123');
+ok($lg4 === false, '同じ接続元から多くのIDで間違えると、その接続元は止まる', $mg4);
+$_SERVER['REMOTE_ADDR'] = '203.0.113.8';
+list($lg5, ) = kv_password_login('L-001', 'Right-pass-123');
+ok($lg5 === true, 'ほかの接続元からは入れる');
 
 echo "\n[19] Workspaceログインと社員マスタの結び付き\n";
 list($ec6, $emp6) = kv_employee_create(array('name' => '先に登録した人', 'dept' => 'kanri',
