@@ -86,7 +86,14 @@ function kv_update($name, $key, $fn) {
     if (!flock($fp, LOCK_EX)) { fclose($fp); return array(false, '台帳をロックできません'); }
     $json = stream_get_contents($fp);
     $data = json_decode($json, true);
-    if (!is_array($data)) { $data = array(); }
+    if (!is_array($data)) {
+        // 中身があるのに読めない台帳を、空の台帳で上書きしない(書きかけで止まった等)
+        if (trim((string)$json) !== '') {
+            flock($fp, LOCK_UN); fclose($fp);
+            return array(false, '台帳（' . $name . '）を読めません。バックアップから戻してください');
+        }
+        $data = array();
+    }
     if (!isset($data[$key]) || !is_array($data[$key])) { $data[$key] = array(); }
 
     $result = $fn($data[$key]);
@@ -94,8 +101,19 @@ function kv_update($name, $key, $fn) {
         flock($fp, LOCK_UN); fclose($fp);
         return array(false, $result);
     }
+    $out = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    if ($out === false) {
+        flock($fp, LOCK_UN); fclose($fp);
+        return array(false, '台帳に書ける形にできませんでした');
+    }
     rewind($fp); ftruncate($fp, 0);
-    fwrite($fp, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+    $n = fwrite($fp, $out);
+    if ($n !== strlen($out)) {
+        // 書き切れなかった(空き容量など)。元の中身に戻して失敗を返す
+        rewind($fp); ftruncate($fp, 0); fwrite($fp, (string)$json); fflush($fp);
+        flock($fp, LOCK_UN); fclose($fp);
+        return array(false, '台帳を書けませんでした。サーバーの空き容量を確かめてください');
+    }
     fflush($fp);
     flock($fp, LOCK_UN); fclose($fp);
     return array(true, $result);

@@ -228,8 +228,9 @@ if ($do === 'admin') {
                 // 作った直後に初期パスワードを発行し、1回だけ画面に出す
                 $pw = kv_password_generate();
                 kv_account_set_password($res2['id'], $pw, true);
-                header('Location: ' . $self . '?do=admin&emp=' . $eid . '&msg=acct&pw='
-                     . rawurlencode($pw)); exit;
+                // URL に載せると履歴やアクセスログに残るので、セッションで1回だけ渡す
+                $_SESSION['kv_issued_pw'] = $pw;
+                header('Location: ' . $self . '?do=admin&emp=' . $eid . '&msg=acct'); exit;
             }
             if (!$ok2) { kv_fail(400, $res2); }
             header('Location: ' . $self . '?do=admin&emp=' . $eid . '&msg=acct'); exit;
@@ -257,8 +258,8 @@ if ($do === 'admin') {
             list($ok2, $res2) = kv_account_set_password(
                 isset($_POST['user_id']) ? $_POST['user_id'] : '', $pw, $must);
             if (!$ok2) { kv_fail(400, $res2); }
-            header('Location: ' . $self . '?do=admin&emp=' . $eid . '&msg=pwissued&pw='
-                 . rawurlencode($pw)); exit;
+            $_SESSION['kv_issued_pw'] = $pw;
+            header('Location: ' . $self . '?do=admin&emp=' . $eid . '&msg=pwissued'); exit;
         }
         kv_fail(400, '不明な操作です');
     }
@@ -913,12 +914,14 @@ function kv_page_employee($user, $eid, $values, $errors) {
     kv_msg();
 
     // 発行したパスワードは、この1回しか表示しない(台帳にはハッシュしか残らない)
-    if (!empty($_GET['pw'])) {
+    $issued = isset($_SESSION['kv_issued_pw']) ? (string)$_SESSION['kv_issued_pw'] : '';
+    unset($_SESSION['kv_issued_pw']);
+    if ($issued !== '') {
         echo '<div class="kv-card" style="border-color:#f0dda3;background:#fffdf5">'
            . '<p class="kv-eyebrow" style="color:#96590a">発行したパスワード（この画面にしか出ません）</p>'
            . '<p style="font:800 26px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;'
            . 'letter-spacing:.06em;margin:6px 0 10px;user-select:all">'
-           . kv_h((string)$_GET['pw']) . '</p>'
+           . kv_h($issued) . '</p>'
            . '<p class="kv-hint">本人に伝えてください。<b>最初のログインで本人が変更します。</b>'
            . 'この画面を離れると二度と表示されません（忘れたら再発行してください）。</p></div>';
     }

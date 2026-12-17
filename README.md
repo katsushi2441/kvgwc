@@ -28,13 +28,12 @@
 
 | ファイル | 役割 | 行数 |
 |---|---|---|
-| `kvgwc.php` | 画面とルーター・社員マスタ画面 | 970 |
-| `kvgwc_core.php` | **社員マスタ**・アカウント・**権限**・台帳 | 682 |
-| `kvgwc_auth.php` | 認証（password / Google / Microsoft） | 374 |
+| `kvgwc.php` | 画面とルーター・社員マスタ画面 | 1282 |
+| `kvgwc_core.php` | **社員マスタ**・アカウント・**権限**・台帳 | 875 |
+| `kvgwc_auth.php` | 認証（password / Google / Microsoft） | 442 |
 | `kvgwc_form.php` | フィールド定義 → 入力欄・一覧・検証 | 264 |
-| `apps/schedule.php` | 共有スケジュール（同梱アプリ） | 33 |
-| `kvgwc_ical.php` | スマホカレンダー配信（iCalendar） | 197 |
-| `apps/nippou.php` | 日報・承認フロー付き（同梱アプリ） | 32 |
+| `apps/schedule.php` | 共有スケジュール（同梱アプリ） | 38 |
+| `kvgwc_ical.php` | スマホカレンダー配信（iCalendar） | 200 |
 
 全部読めるサイズです。そして**アプリを増やすときに触るのは `apps/` だけ**。
 

@@ -211,7 +211,8 @@ function kv_oidc_conf() {
             'authorize' => "https://login.microsoftonline.com/$tenant/oauth2/v2.0/authorize",
             'token'     => "https://login.microsoftonline.com/$tenant/oauth2/v2.0/token",
             'jwks'      => "https://login.microsoftonline.com/$tenant/discovery/v2.0/keys",
-            'issuers'   => array(),   // テナントIDが入るので発行者は tid で確認する
+            // 発行者は自社のテナントだけ。tid も kv_oidc_verify で確かめる
+            'issuers'   => array("https://login.microsoftonline.com/$tenant/v2.0"),
             'scope'     => 'openid email profile',
             'label'     => 'Microsoft 365',
         );
@@ -372,6 +373,15 @@ function kv_oidc_verify($id_token, $nonce) {
     if ($cid === '' || $aud !== $cid) { return array(false, '発行先が一致しません'); }
 
     $c = kv_oidc_conf();
+    if (kv_auth_provider() === 'microsoft') {
+        // テナントIDが無いと、よその組織の Microsoft アカウントでも入れてしまう
+        $tenant = defined('KVGWC_MS_TENANT') ? strtolower(trim(KVGWC_MS_TENANT)) : '';
+        if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $tenant)) {
+            return array(false, '設定に Microsoft 365 のテナントID（KVGWC_MS_TENANT）がありません');
+        }
+        $tid = isset($claims['tid']) ? strtolower((string)$claims['tid']) : '';
+        if ($tid !== $tenant) { return array(false, '許可された組織のアカウントではありません'); }
+    }
     if (!empty($c['issuers'])) {
         $iss = isset($claims['iss']) ? $claims['iss'] : '';
         if (!in_array($iss, $c['issuers'], true)) { return array(false, '発行者が一致しません'); }

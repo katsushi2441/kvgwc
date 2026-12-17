@@ -47,6 +47,8 @@ define('KVGWC_ADMIN_EMAIL', '');
 define('KVGWC_CLIENT_ID', '');
 define('KVGWC_CLIENT_SECRET', '');
 define('KVGWC_HD', '');                  // 例) example.co.jp
+// Microsoft 365 の場合は、テナントID（xxxxxxxx-xxxx-… の形）を必ず入れる。
+// 無いとログインできない（よその組織のアカウントで入られないため）。
 // define('KVGWC_MS_TENANT', '');        // Microsoft 365 のテナントID
 
 /* ---- 設置URL ----
